@@ -95,11 +95,13 @@ export const createGroupChat = asyncHandler(async (req, res) => {
     users = JSON.parse(users);
   }
 
-  if (users.length < 2) {
-    throw new ApiError(400, 'More than 2 users are required to form a group chat');
+  if (users.length < 1) {
+    throw new ApiError(400, 'At least 1 other user is required to form a group chat');
   }
 
-  users.push(req.user._id);
+  if (!users.includes(req.user._id.toString())) {
+    users.push(req.user._id);
+  }
 
   const group = await Group.create({
     name,

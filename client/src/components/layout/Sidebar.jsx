@@ -78,7 +78,7 @@ export default function Sidebar() {
   };
 
   const handleCreateGroup = async () => {
-    if (!groupName.trim() || selectedGroupUsers.length < 2) return;
+    if (!groupName.trim() || selectedGroupUsers.length < 1) return;
     try {
       const usersArray = selectedGroupUsers.map((u) => u._id);
       await createGroupChat(groupName, usersArray);
@@ -162,7 +162,7 @@ export default function Sidebar() {
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-slate-400">
-              Add Members (min 2)
+              Add Members (min 1)
             </label>
             <Input
               placeholder="Search user..."
@@ -205,7 +205,7 @@ export default function Sidebar() {
           <Button
             variant="primary"
             onClick={handleCreateGroup}
-            disabled={!groupName.trim() || selectedGroupUsers.length < 2}
+            disabled={!groupName.trim() || selectedGroupUsers.length < 1}
             className="w-full mt-2"
           >
             Create Group

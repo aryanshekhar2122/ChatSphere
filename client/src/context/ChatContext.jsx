@@ -66,9 +66,14 @@ export const ChatProvider = ({ children }) => {
     try {
       const res = await createGroupChatAPI(name, usersArray);
       if (res.success) {
-        setChats((prev) => [res.data, ...prev]);
-        setSelectedChat(res.data);
-        return res.data;
+        const formattedGroup = {
+          ...res.data,
+          isGroupChat: true,
+          chatName: res.data.name,
+        };
+        setChats((prev) => [formattedGroup, ...prev]);
+        setSelectedChat(formattedGroup);
+        return formattedGroup;
       }
     } catch (err) {
       console.error('Error creating group chat:', err);
