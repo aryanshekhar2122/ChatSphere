@@ -22,15 +22,31 @@ export const initSocket = (io) => {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on('connection', async (socket) => {
     const userId = socket.user._id.toString();
-    onlineUsers.set(userId, socket.id);
-    console.log(`User connected to Socket.IO: ${socket.user.name} (${userId})`);
+    
+    // Track multiple socket connections per user (e.g. multiple tabs or devices)
+    if (!onlineUsers.has(userId)) {
+      onlineUsers.set(userId, new Set());
+    }
+    const userSockets = onlineUsers.get(userId);
+    userSockets.add(socket.id);
 
-    // Every connected user joins their own private channel room
+    console.log(`User connected to Socket.IO: ${socket.user.name} (${userId}) | Active connections: ${userSockets.size}`);
+
+    // Every connected user joins their own private channel room (receives events on all tabs)
     socket.join(userId);
 
-    socket.broadcast.emit('online', userId);
+    // Only update DB and broadcast online status on the first active connection
+    if (userSockets.size === 1) {
+      socket.broadcast.emit('online', userId);
+      try {
+        await User.findByIdAndUpdate(userId, { status: 'online' });
+      } catch (err) {
+        console.error('Error updating online status in DB:', err.message);
+      }
+    }
+
     socket.emit('online-users', Array.from(onlineUsers.keys()));
 
     socket.on('join-room', (roomId) => {
@@ -83,10 +99,8 @@ export const initSocket = (io) => {
 
     socket.on('create-group', ({ groupId, name, members }) => {
       members.forEach((memberId) => {
-        const memberSocketId = onlineUsers.get(memberId.toString());
-        if (memberSocketId) {
-          io.to(memberSocketId).emit('join-group', { groupId, name });
-        }
+        // Emit directly to the user's private channel room so all their active tabs get the update
+        io.to(memberId.toString()).emit('join-group', { groupId, name });
       });
     });
 
@@ -101,21 +115,27 @@ export const initSocket = (io) => {
     });
 
     socket.on('disconnect', async () => {
-      console.log(`User disconnected from Socket.IO: ${socket.user.name} (${userId})`);
-      onlineUsers.delete(userId);
-      
-      try {
-        const user = await User.findById(userId);
-        if (user) {
-          user.status = 'offline';
-          user.lastSeen = new Date();
-          await user.save();
-        }
-      } catch (err) {
-        console.error('Error updating offline status in DB:', err.message);
-      }
+      const userSockets = onlineUsers.get(userId);
+      if (userSockets) {
+        userSockets.delete(socket.id);
+        console.log(`User disconnected socket connection from Socket.IO: ${socket.user.name} (${userId}) | Remaining active connections: ${userSockets.size}`);
 
-      io.emit('offline', userId);
+        // Only update DB and broadcast offline status when all tabs/connections are closed
+        if (userSockets.size === 0) {
+          onlineUsers.delete(userId);
+          
+          try {
+            await User.findByIdAndUpdate(userId, {
+              status: 'offline',
+              lastSeen: new Date()
+            });
+          } catch (err) {
+            console.error('Error updating offline status in DB:', err.message);
+          }
+
+          io.emit('offline', userId);
+        }
+      }
     });
   });
 };
